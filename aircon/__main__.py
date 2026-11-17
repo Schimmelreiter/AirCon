@@ -82,7 +82,10 @@ def ParseArguments() -> argparse.Namespace:
   group_mqtt.add_argument('--mqtt_host', default=None, help='MQTT broker hostname or IP address.')
   group_mqtt.add_argument('--mqtt_port', type=int, default=1883, help='MQTT broker port.')
   group_mqtt.add_argument('--mqtt_client_id', default=None, help='MQTT client ID.')
-  group_mqtt.add_argument('--mqtt_user', default=None, help='<user:password> for the MQTT channel.')
+  group_mqtt.add_argument('--mqtt_user',
+                          default=os.environ.get('AIRCON_MQTT_USER') or None,
+                          help='<user:password> for the MQTT channel. Prefer the environment variable '
+                          'AIRCON_MQTT_USER: command line arguments are visible to every local user (ps).')
   group_mqtt.add_argument('--mqtt_topic', default='hisense_ac', help='MQTT topic.')
   group_mqtt.add_argument('--mqtt_discovery_prefix',
                           default='homeassistant',
@@ -91,7 +94,11 @@ def ParseArguments() -> argparse.Namespace:
   parser_discovery = subparsers.add_parser('discovery', help='Runs the device discovery')
   parser_discovery.add_argument('app', choices=set(SECRET_MAP), help='The app used for the login.')
   parser_discovery.add_argument('user', help='Username for the app login.')
-  parser_discovery.add_argument('passwd', help='Password for the app login.')
+  parser_discovery.add_argument('passwd',
+                                nargs='?',
+                                default=os.environ.get('AIRCON_APP_PASSWORD'),
+                                help='Password for the app login. Prefer the environment variable '
+                                'AIRCON_APP_PASSWORD: command line arguments are visible to every local user (ps).')
   parser_discovery.add_argument('-d',
                                 '--device',
                                 default=None,
@@ -386,6 +393,9 @@ def _escape_name(name: str):
 
 
 async def discovery(parsed_args):
+  if not parsed_args.passwd:
+    logging.error('No app password: pass it in the environment variable AIRCON_APP_PASSWORD (or as argument).')
+    sys.exit(2)
   async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(connect=5.0)) as session:
     try:
       all_configs = await perform_discovery(session, parsed_args.app, parsed_args.user,

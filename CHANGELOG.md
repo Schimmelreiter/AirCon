@@ -1,5 +1,11 @@
 # Changelog (fork Schimmelreiter)
 
+## 0.3.41
+- MQTT and app credentials no longer on the command line, where every local user could read them with `ps`: run.sh passes them in the environment (`AIRCON_MQTT_USER`, `AIRCON_APP_PASSWORD`); `--mqtt_user` and the discovery password argument still work as before
+
+## 0.3.41
+- MQTT and app credentials no longer on the command line, where every local user could read them with `ps`: run.sh passes them in the environment (`AIRCON_MQTT_USER`, `AIRCON_APP_PASSWORD`); `--mqtt_user` and the discovery password argument still work as before
+
 ## 0.3.40
 - Target temperature 65535 ("no value", sent by Fujitsu units in fan-only mode) is ignored: the last valid target temperature is kept instead of showing 6553.5 °C
 

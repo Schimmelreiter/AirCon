@@ -17,7 +17,7 @@ if [ -z "$(find $CONFIG_DIR -maxdepth 1 -type f -name "config_*.json")" ]; then
     CODE=$(jq -r '.app['$i'].code' $OPTIONS_FILE)
     USERNAME=$(jq -r '.app['$i'].username' $OPTIONS_FILE)
     PASSWORD=$(jq -r '.app['$i'].password' $OPTIONS_FILE)
-    python -m aircon discovery $CODE $USERNAME $PASSWORD
+    AIRCON_APP_PASSWORD="$PASSWORD" python -m aircon discovery "$CODE" "$USERNAME"
   done
   mv config_*.json $CONFIG_DIR/
 fi
@@ -25,4 +25,7 @@ configs=
 for i in $(find $CONFIG_DIR -maxdepth 1 -type f -name "config_*.json" -exec basename {} \;)
   do configs="$configs --config $CONFIG_DIR/$i --type $TYPE"
 done
-python -m aircon --log_level $LOG_LEVEL run --port $PORT --mqtt_host "$MQTT_HOST" --mqtt_port $MQTT_PORT --mqtt_user "$MQTT_USER" --local_ip "$LOCAL_IP" $configs
+# Credentials go through the environment, not the command line: arguments are visible to every
+# local user via ps (/proc/<pid>/cmdline), the environment only to the process owner and root.
+export AIRCON_MQTT_USER="$MQTT_USER"
+exec python -m aircon --log_level $LOG_LEVEL run --port $PORT --mqtt_host "$MQTT_HOST" --mqtt_port $MQTT_PORT --local_ip "$LOCAL_IP" $configs
