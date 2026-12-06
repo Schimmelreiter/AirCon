@@ -1,7 +1,10 @@
 # Changelog (fork Schimmelreiter)
 
+## 0.3.43
+- Silent limit 300 s instead of 180 s: normal pauses between two requests of a unit were measured up to 164 s
+
 ## 0.3.42
-- Silent units are detected and re-registered: a unit that answers the keep-alive (HTTP 202) but has not requested anything for 180 s is reported unavailable and registered again (POST, new key exchange), at most every 180 s. Before, such a unit stayed "available" forever, only received PUT keep-alives and every command was lost silently (seen on 2026-12-04 after ~2 minutes).
+- Silent units are detected and re-registered: a unit that answers the keep-alive (HTTP 202) but has not requested anything for 180 s (300 s since 0.3.43) is reported unavailable and registered again (POST, new key exchange), at most every 180 s. Before, such a unit stayed "available" forever, only received PUT keep-alives and every command was lost silently (seen on 2026-12-04 after ~2 minutes).
 - Log warnings when a unit falls silent and when it answers again; `stumm_seit` in the diagnose status file
 
 ## 0.3.42

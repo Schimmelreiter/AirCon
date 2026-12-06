@@ -41,8 +41,9 @@ class Notifier:
   _TIME_TO_HANDLE_REQUESTS = 100e-3
   # 0.3.42: so lange darf eine Anlage trotz erfolgreichem Keep-Alive schweigen (keine Anfrage
   # commands/datapoint/key_exchange an uns), bevor sie als nicht verfuegbar gilt und neu
-  # angemeldet wird (POST -> neuer Schluesseltausch). Normal fragt eine Anlage alle paar Sekunden.
-  _SILENT_LIMIT = 180.0
+  # angemeldet wird (POST -> neuer Schluesseltausch). Gemessen (3 Tage, 3 Anlagen): normale Pausen
+  # bis 164 s, der Ausfall vom 04.12.2026 dauerte Stunden.
+  _SILENT_LIMIT = 300.0
 
   def __init__(self, port: int, local_ip: str):
     self._configurations = []
