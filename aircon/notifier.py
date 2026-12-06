@@ -25,6 +25,9 @@ class _NotifyConfiguration:
   device: Device
   headers: dict
   last_timestamp: int
+  # 0.3.42: letzte Neuanmeldung (POST) und ob die Anlage gerade als stumm gilt
+  registered_at: float = 0.0
+  silent: bool = False
 
 
 def _run_after_failure(retry_state):
@@ -36,6 +39,10 @@ def _run_after_failure(retry_state):
 class Notifier:
   _KEEP_ALIVE_INTERVAL = 10.0
   _TIME_TO_HANDLE_REQUESTS = 100e-3
+  # 0.3.42: so lange darf eine Anlage trotz erfolgreichem Keep-Alive schweigen (keine Anfrage
+  # commands/datapoint/key_exchange an uns), bevor sie als nicht verfuegbar gilt und neu
+  # angemeldet wird (POST -> neuer Schluesseltausch). Normal fragt eine Anlage alle paar Sekunden.
+  _SILENT_LIMIT = 180.0
 
   def __init__(self, port: int, local_ip: str):
     self._configurations = []
@@ -85,6 +92,7 @@ class Notifier:
     Befehle verspaetet ab. Jetzt bremst eine ausgefallene Anlage die anderen nicht mehr.
     """
     self._running = True
+    self._started = time.time()
     await asyncio.gather(*(self._device_loop(session, config) for config in self._configurations))
 
   async def _device_loop(self, session: aiohttp.ClientSession, config: _NotifyConfiguration):
@@ -111,6 +119,15 @@ class Notifier:
     self._running = False
     await self._notify()
 
+  def _silent_for(self, config: _NotifyConfiguration, now: float):
+    """Sekunden, die die Anlage schon schweigt, wenn es mehr als _SILENT_LIMIT sind, sonst None.
+
+    Gezaehlt wird ab ihrer letzten Anfrage an uns, fruehestens ab dem Start bzw. der letzten
+    Neuanmeldung: nach einer Neuanmeldung bekommt die Anlage wieder die volle Frist."""
+    last = DIAGNOSE.letzter_kontakt(config.device)
+    since = max(last or 0.0, getattr(self, '_started', now), config.registered_at)
+    return now - since if now - since > self._SILENT_LIMIT else None
+
   @retry(retry=retry_if_exception_type(ConnectionError),
          retry_error_callback=_run_after_failure,
          wait=wait_exponential(exp_base=1.6, max=10),
@@ -118,6 +135,25 @@ class Notifier:
   async def _perform_request(self, session: aiohttp.ClientSession,
                              config: _NotifyConfiguration) -> int:
     now = time.time()
+    # 0.3.42: Keep-Alive ok, aber die Anlage fragt nicht mehr an (haengt in einer Sitzung, die sie
+    # selbst nicht mehr bedient): nicht verfuegbar melden und neu anmelden. Frueher blieb sie
+    # "verfuegbar", bekam nur PUT und wurde nie neu angemeldet - Befehle verpufften unbemerkt.
+    if config.silent:
+      letzter = DIAGNOSE.letzter_kontakt(config.device)
+      if letzter is not None and now - letzter <= self._SILENT_LIMIT:
+        # sie hat sich wieder gemeldet (Schluesseltausch nach der Neuanmeldung): wieder
+        # verfuegbar, ohne eine weitere Neuanmeldung auszuloesen
+        config.silent = False
+        DIAGNOSE.stumm_vorbei(config.device)
+        config.device.available = True
+      elif now - config.registered_at < self._SILENT_LIMIT:
+        return 0  # auf die Anlage warten; hoechstens alle _SILENT_LIMIT s neu anmelden
+    else:
+      silent = self._silent_for(config, now)
+      if silent is not None:
+        config.silent = True
+        DIAGNOSE.stumm(config.device, silent)
+        config.device.available = False  # -> POST (Neuanmeldung) gleich hier unten
     queue_size = config.device.commands_queue.qsize()
     if (queue_size == 0 or
         not config.device.available) and now - config.last_timestamp < self._KEEP_ALIVE_INTERVAL:
@@ -142,6 +178,9 @@ class Notifier:
       raise ConnectionError(
           f'Failed to connect to {config.device.ip_address}, maybe it is offline?')
     config.last_timestamp = now
+    if method == 'POST':
+      config.registered_at = now
     DIAGNOSE.keepalive_ok(config.device)
-    config.device.available = True
+    # erreichbar heisst nicht, dass die Anlage uns auch anfragt: stumm bleibt sie nicht verfuegbar
+    config.device.available = not config.silent
     return queue_size

@@ -1,7 +1,12 @@
 # Changelog (fork Schimmelreiter)
 
-## 0.3.41
-- MQTT and app credentials no longer on the command line, where every local user could read them with `ps`: run.sh passes them in the environment (`AIRCON_MQTT_USER`, `AIRCON_APP_PASSWORD`); `--mqtt_user` and the discovery password argument still work as before
+## 0.3.42
+- Silent units are detected and re-registered: a unit that answers the keep-alive (HTTP 202) but has not requested anything for 180 s is reported unavailable and registered again (POST, new key exchange), at most every 180 s. Before, such a unit stayed "available" forever, only received PUT keep-alives and every command was lost silently (seen on 2026-12-04 after ~2 minutes).
+- Log warnings when a unit falls silent and when it answers again; `stumm_seit` in the diagnose status file
+
+## 0.3.42
+- Silent units are detected and re-registered: a unit that answers the keep-alive (HTTP 202) but has not requested anything for 180 s is reported unavailable and registered again (POST, new key exchange), at most every 180 s. Before, such a unit stayed "available" forever, only received PUT keep-alives and every command was lost silently (seen on 2026-12-04 after ~2 minutes).
+- Log warnings when a unit falls silent and when it answers again; `stumm_seit` in the diagnose status file
 
 ## 0.3.41
 - MQTT and app credentials no longer on the command line, where every local user could read them with `ps`: run.sh passes them in the environment (`AIRCON_MQTT_USER`, `AIRCON_APP_PASSWORD`); `--mqtt_user` and the discovery password argument still work as before

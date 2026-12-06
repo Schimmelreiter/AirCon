@@ -55,6 +55,7 @@ class _Anlage:
     self.wartend = 0
     self.haenger_gemeldet = False
     self.haenger = 0
+    self.stumm_seit = None  # 0.3.42: Anlage fragt trotz Keep-Alive nicht mehr an
 
 
 class Diagnose:
@@ -132,6 +133,33 @@ class Diagnose:
         self._schreiben(a, 'status', sofort=True)
       else:
         self._schreiben(a, 'status')
+
+  def letzter_kontakt(self, device):
+    """Zeitpunkt der letzten Anfrage der Anlage an uns (None: noch nie)."""
+    with self._lock:
+      return self._anlage(device).letzter_kontakt
+
+  def stumm(self, device, sekunden: float) -> None:
+    """0.3.42: Keep-Alive klappt, die Anlage fragt aber nicht mehr an - Neuanmeldung folgt."""
+    jetzt = time.time()
+    with self._lock:
+      a = self._anlage(device)
+      a.stumm_seit = jetzt - sekunden
+      ok = f'{jetzt - a.letztes_keepalive_ok:.0f} s' if a.letztes_keepalive_ok else 'nie'
+      logging.warning('%s (%s) fragt seit %.0f s nicht mehr an (letztes erfolgreiches Keep-Alive '
+                      'vor %s): gilt als nicht verfuegbar, wird neu angemeldet', a.name, a.ip,
+                      sekunden, ok)
+      self._schreiben(a, 'status', sofort=True)
+
+  def stumm_vorbei(self, device) -> None:
+    jetzt = time.time()
+    with self._lock:
+      a = self._anlage(device)
+      dauer = jetzt - a.stumm_seit if a.stumm_seit else 0
+      a.stumm_seit = None
+      logging.warning('%s (%s) fragt wieder an (stumm %.1f min, Schluesseltausch Nr. %d)', a.name,
+                      a.ip, dauer / 60, a.schluesseltausch)
+      self._schreiben(a, 'status', sofort=True)
 
   def keepalive_ok(self, device) -> None:
     jetzt = time.time()
@@ -213,7 +241,8 @@ class Diagnose:
         'ausfaelle_seit_start': a.ausfaelle, 'schluesseltausch_seit_start': a.schluesseltausch,
         'letzter_schluesseltausch': _zeit(a.letzter_schluesseltausch),
         'befehle_wartend': a.wartend, 'wartet_seit': _zeit(a.wartet_seit),
-        'haenger_seit': _zeit(a.haenger_gemeldet or None), 'haenger_seit_start': a.haenger
+        'haenger_seit': _zeit(a.haenger_gemeldet or None), 'haenger_seit_start': a.haenger,
+        'stumm_seit': _zeit(a.stumm_seit)
     }
 
   def _schreiben(self, a: _Anlage, art: str, sofort: bool = False) -> None:
