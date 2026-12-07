@@ -1,5 +1,8 @@
 # Changelog (fork Schimmelreiter)
 
+## 0.3.44
+- From upstream (deiger#333): after Home Assistant announces itself on MQTT (`homeassistant/status` = online, e.g. after a restart) the units are read again right away instead of up to 10 minutes later; repeated announcements within 10 s count once
+
 ## 0.3.43
 - Silent limit 300 s instead of 180 s: normal pauses between two requests of a unit were measured up to 164 s
 
